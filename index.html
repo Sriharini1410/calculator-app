@@ -4,7 +4,12 @@
     <title>My Calculator</title>
     <link rel="stylesheet" href="style.css">
 </head>
+    <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
 <body>
+    <script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
 
     <div class="calculator">
         <h2>Calculator</h2>
