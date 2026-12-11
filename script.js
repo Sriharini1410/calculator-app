@@ -129,7 +129,9 @@ function build(box, rows, cls) {
     const b = document.createElement('button');
     b.textContent = k === '()' ? '( )' : k; b.dataset.k = k;
     if (cls && cls[k]) b.className = cls[k];
-    b.onclick = () => press(k); box.appendChild(b);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); if (navigator.vibrate) navigator.vibrate(8); press(k); });
+    b.onclick = e => { if (e.detail === 0) press(k); };
+    box.appendChild(b);
   }));
 }
 build($('sci'), [['Inv', 'sin', 'cos', 'tan', 'π'], ['log', 'ln', '√', '^', 'e'], ['!', '1/x', 'x²', 'x³', 'Ans']]);
