@@ -1,161 +1,39 @@
-
-const $ = id => document.getElementById(id);
-let expr = '', ans = 0, deg = true, inv = false, done = false, hist = [];
-try { hist = JSON.parse(localStorage.getItem('calci-hist')) || []; } catch (e) {}
-
-/* ---------- expression engine (no eval) ---------- */
-function tokenize(s) {
-  const t = []; let i = 0;
-  while (i < s.length) {
-    const c = s[i];
-    if (/[0-9.]/.test(c)) {
-      let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++;
-      t.push({ n: parseFloat(s.slice(i, j)) }); i = j;
-    } else if (/[a-zA-Z]/.test(c)) {
-      let j = i; while (j < s.length && /[a-zA-Z]/.test(s[j])) j++;
-      const w = s.slice(i, j);
-      if (s[j] === '(') t.push({ f: w });
-      else if (w === 'e') t.push({ n: Math.E });
-      else if (w === 'Ans') t.push({ n: ans });
-      else throw 0;
-      i = j;
-    } else if (c === 'π') { t.push({ n: Math.PI }); i++; }
-    else if (c === '√') { t.push({ f: 'sqrt' }); i++; }
-    else { t.push({ o: c }); i++; }
-  }
-  return t;
+:root{--bg:#000;--key:#1c1c1e;--fn:#141416;--txt:#f2f2f2;--dim:#8e8e93;--acc:#ff8a3d;--ok:#4f9bff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#bar{display:flex;gap:8px;padding:10px 0}
+#bar button{background:none;color:var(--dim);font-size:.85rem;padding:6px 10px;border-radius:14px}
+#bar button.on{color:var(--ok);background:#12233a}
+#screen{flex:1;min-height:110px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;padding:0 8px 14px;overflow:hidden}
+#expr{max-width:100%;overflow-x:auto;white-space:nowrap;font-size:clamp(2.2rem,11vw,3.6rem);font-weight:300;scrollbar-width:none}
+#res{min-height:2rem;font-size:1.5rem;color:var(--dim);margin-top:4px}
+#pad{display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
+#sci{display:none;grid-template-columns:repeat(5,1fr);gap:8px}
+#sci.on{display:grid}
+#basic{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#pad button{height:clamp(52px,9.5vh,72px);border-radius:999px;background:var(--key);font-size:1.5rem}
+#pad button:active{filter:brightness(1.6)}
+#sci button{background:var(--fn);font-size:1.05rem;height:clamp(40px,6.5vh,52px);color:#cfd3da}
+#pad .op{color:var(--acc)}
+#pad .eq{background:var(--acc);color:#fff}
+#pad .cl{color:var(--ok)}
+#hist{position:fixed;inset:0;background:#0b0b0c;padding:env(safe-area-inset-top) 16px 16px;overflow:auto}
+#hHead{display:flex;justify-content:space-between;align-items:center;padding:14px 0}
+#hHead button{background:none;color:var(--ok);padding:6px 10px}
+#hist ul{list-style:none}
+#hist li{padding:14px 0;border-bottom:1px solid #222;text-align:right;cursor:pointer}
+#hist li small{display:block;color:var(--dim)}
+#hist li span{font-size:1.4rem}
+#hist .none{color:var(--dim);cursor:default;border:0}
+@media (orientation:landscape){
+  #app{max-width:none}
+  #pad{flex-direction:row}
+  #sci,#basic{flex:1}
+  #sci{display:grid;align-content:end}
+  #pad button{height:clamp(34px,10vh,56px);font-size:1.2rem}
+  #sci button{height:clamp(34px,10vh,56px)}
+  #sBtn{display:none}
+  #screen{min-height:70px}
 }
-function fact(n) {
-  if (n < 0 || n !== Math.floor(n) || n > 170) return NaN;
-  let r = 1; for (let i = 2; i <= n; i++) r *= i; return r;
-}
-function fn(f, a) {
-  const r = x => deg ? x * Math.PI / 180 : x, d = x => deg ? x * 180 / Math.PI : x;
-  switch (f) {
-    case 'sin': return Math.sin(r(a));
-    case 'cos': return Math.cos(r(a));
-    case 'tan': return Math.tan(r(a));
-    case 'asin': return d(Math.asin(a));
-    case 'acos': return d(Math.acos(a));
-    case 'atan': return d(Math.atan(a));
-    case 'ln': return Math.log(a);
-    case 'log': return Math.log10(a);
-    case 'sqrt': return Math.sqrt(a);
-  }
-  throw 0;
-}
-function calc(s) {
-  const t = tokenize(s); let p = 0;
-  const isO = o => t[p] && t[p].o === o;
-  const expr_ = () => { let v = term(); while (isO('+') || isO('−')) v = t[p++].o === '+' ? v + term() : v - term(); return v; };
-  const term = () => {
-    let v = un();
-    for (;;) {
-      if (isO('×')) { p++; v *= un(); }
-      else if (isO('÷')) { p++; v /= un(); }
-      else if (t[p] && (t[p].n !== undefined || t[p].f || isO('('))) v *= un();
-      else return v;
-    }
-  };
-  const un = () => { if (isO('−')) { p++; return -un(); } if (isO('+')) { p++; return un(); } return pw(); };
-  const pw = () => { const b = post(); if (isO('^')) { p++; return Math.pow(b, un()); } return b; };
-  const post = () => { let v = prim(); while (isO('!') || isO('%')) v = t[p++].o === '!' ? fact(v) : v / 100; return v; };
-  const prim = () => {
-    const k = t[p++]; if (!k) throw 0;
-    if (k.n !== undefined) return k.n;
-    if (k.f) { if (!isO('(')) throw 0; p++; const a = expr_(); if (isO(')')) p++; return fn(k.f, a); }
-    if (k.o === '(') { const a = expr_(); if (isO(')')) p++; return a; }
-    throw 0;
-  };
-  const r = expr_(); if (p < t.length) throw 0; return r;
-}
-function fmt(r) {
-  if (!isFinite(r)) return 'Error';
-  if (Math.abs(r) < 1e-12) r = 0;
-  return parseFloat(r.toPrecision(12)).toString()
-    .replace(/e\+?(-?\d+)/, (m, x) => '×10^(' + x + ')').replace(/-/g, '−');
-}
-
-/* ---------- screen ---------- */
-function show(sub) {
-  $('expr').textContent = expr || '0';
-  $('expr').scrollLeft = $('expr').scrollWidth;
-  if (sub !== undefined) { $('res').textContent = sub; return; }
-  let p = '';
-  if (/[+−×÷^!%]|\(|[a-zπ√]/.test(expr)) { try { p = fmt(calc(expr)); if (p === 'Error') p = ''; } catch (e) {} }
-  $('res').textContent = p;
-}
-
-/* ---------- keys ---------- */
-const INS = { '1/x': '1÷(', 'x²': '^2', 'x³': '^3', 'log': 'log(', 'ln': 'ln(', '√': '√(' };
-function put(k) {
-  const isOp = /^[+−×÷^!%]/.test(k);
-  if (done && !isOp) expr = '';
-  done = false;
-  if (/[+−×÷^]$/.test(expr) && /^[+×÷^]/.test(k)) expr = expr.slice(0, -1);
-  expr += k; show();
-}
-function paren() {
-  const o = (expr.match(/\(/g) || []).length, c = (expr.match(/\)/g) || []).length;
-  put(o > c && /[0-9)πe!%]$/.test(expr) ? ')' : '(');
-}
-function equals() {
-  if (!expr) return;
-  try {
-    const r = calc(expr), s = fmt(r);
-    if (s === 'Error') return show('Error');
-    hist.unshift({ e: expr, r: s }); hist = hist.slice(0, 50);
-    try { localStorage.setItem('calci-hist', JSON.stringify(hist)); } catch (e) {}
-    ans = r; const old = expr; expr = s; done = true; show(old + ' ='); 
-  } catch (e) { show('Error'); }
-}
-function press(k) {
-  if (k === 'C') { expr = ''; done = false; return show(''); }
-  if (k === '⌫') { if (done) { expr = ''; done = false; return show(''); } expr = expr.replace(/(asin|acos|atan|sin|cos|tan|ln|log)\($|Ans$|[\s\S]$/, ''); return show(); }
-  if (k === '=') return equals();
-  if (k === '()') return paren();
-  if (k === 'Inv') { inv = !inv; return labels(); }
-  if (['sin', 'cos', 'tan'].includes(k)) { const f = (inv ? 'a' : '') + k + '('; inv = false; labels(); return put(f); }
-  put(INS[k] || k);
-}
-function labels() {
-  document.querySelectorAll('#sci [data-k]').forEach(b => {
-    const k = b.dataset.k;
-    if (['sin', 'cos', 'tan'].includes(k)) b.textContent = inv ? k + '⁻¹' : k;
-    if (k === 'Inv') b.style.color = inv ? 'var(--ok)' : '';
-  });
-}
-function build(box, rows, cls) {
-  rows.forEach(r => r.forEach(k => {
-    const b = document.createElement('button');
-    b.textContent = k === '()' ? '( )' : k; b.dataset.k = k;
-    if (cls && cls[k]) b.className = cls[k];
-    b.onclick = () => press(k); box.appendChild(b);
-  }));
-}
-build($('sci'), [['Inv', 'sin', 'cos', 'tan', 'π'], ['log', 'ln', '√', '^', 'e'], ['!', '1/x', 'x²', 'x³', 'Ans']]);
-build($('basic'), [['C', '()', '%', '÷'], ['7', '8', '9', '×'], ['4', '5', '6', '−'], ['1', '2', '3', '+'], ['⌫', '0', '.', '=']],
-  { 'C': 'cl', '()': 'op', '%': 'op', '÷': 'op', '×': 'op', '−': 'op', '+': 'op', '⌫': 'op', '=': 'eq' });
-
-/* ---------- top bar & history ---------- */
-$('sBtn').onclick = () => { $('sci').classList.toggle('on'); $('sBtn').classList.toggle('on'); };
-$('dBtn').onclick = () => { deg = !deg; $('dBtn').textContent = deg ? 'DEG' : 'RAD'; show(); };
-function drawHist() {
-  const ul = $('hList'); ul.innerHTML = '';
-  if (!hist.length) { ul.innerHTML = '<li class="none">No calculations yet. Press = to save one here.</li>'; return; }
-  hist.forEach(h => {
-    const li = document.createElement('li'), sm = document.createElement('small'), sp = document.createElement('span');
-    sm.textContent = h.e + ' ='; sp.textContent = h.r; li.append(sm, sp);
-    li.onclick = () => { expr = h.r; done = true; show(''); $('hist').hidden = true; };
-    ul.appendChild(li);
-  });
-}
-$('hBtn').onclick = () => { drawHist(); $('hist').hidden = false; };
-$('hX').onclick = () => { $('hist').hidden = true; };
-$('hClr').onclick = () => { hist = []; try { localStorage.removeItem('calci-hist'); } catch (e) {} drawHist(); };
-document.addEventListener('keydown', e => {
-  const m = { '*': '×', '/': '÷', '-': '−', 'Enter': '=', '=': '=', 'Backspace': '⌫', 'Escape': 'C', '(': '(', ')': ')' };
-  const k = m[e.key] || (/^[0-9.+^!%]$/.test(e.key) ? e.key : null);
-  if (k) { e.preventDefault(); press(k); }
-});
-show('');
